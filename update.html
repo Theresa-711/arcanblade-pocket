@@ -10,7 +10,7 @@ for(let i=0;i<100;i++){
   if(reg.waiting) reg.waiting.postMessage("activate-v10");
   if(reg.active?.state==="activated" && !reg.installing && !reg.waiting && navigator.serviceWorker.controller){
     const page=await (await fetch("./")).text();
-    if(page.includes('value="software"')){location.replace("./");return}
+    if(page.includes('id="pip-size"')){location.replace("./");return}
   }
   await new Promise(r=>setTimeout(r,450));
 }

@@ -734,7 +734,7 @@ function drawCaption(context,text) {
 
   const limit=width-36;
   const chars=Array.from(text.replace(/\s+/g," ").trim());
-  let size=Math.min(62,Math.round(Number(fontSize.value)*2.9));
+  let size=Number(element("pip-size").value)||26;
   let lines;
   for(;;size-=2){
     context.font="bold "+size+"px sans-serif";
@@ -745,7 +745,7 @@ function drawCaption(context,text) {
       else lines[i]+=ch;
       if(lines.length>4) break;
     }
-    if(lines.length*size*1.14<=height-12 || size<=30)break;
+    if(lines.length*size*1.14<=height-12 || size<=18)break;
   }
   if(lines.length>4) { lines.length=4; lines[3]=lines[3].slice(0,-1)+"…"; }
   context.fillStyle="#111";
@@ -769,10 +769,11 @@ async function toggleSubtitlePip() {
   subtitlePipStatus.textContent = "正在打开字幕画中画…";
   try {
     if (!session) {
+      pipFailure="";
       safariPipVideoResult = "";
       const canvas = document.createElement("canvas");
       canvas.width = 640;
-      canvas.height = 160;
+      canvas.height = 96;
       const context = canvas.getContext("2d", { alpha: false });
       if (!context) throw new DOMException("无法创建字幕画布", "NotSupportedError");
       const video = document.createElement("video");
@@ -786,9 +787,22 @@ async function toggleSubtitlePip() {
       }, { once: true });
       video.className = "pip-source";
       video.setAttribute("aria-hidden","true");
-      document.body.append(video);
+      if(isStandalone() && movie) {
+        video.className="";
+        video.removeAttribute("aria-hidden");
+        video.setAttribute("aria-label","字幕视频预览");
+        element("pip-preview").append(video);
+      } else document.body.append(video);
+      function onOpen(){
+        if(subtitlePip!==session || !inPip(video)) return;
+        video.classList.add("floating");
+        subtitlePipStatus.textContent="字幕画中画已开启，可以切换到其他应用。";
+        updateSubtitlePipButton();
+      }
+      video.addEventListener("enterpictureinpicture",onOpen);
+      video.addEventListener("webkitpresentationmodechanged",onOpen);
       video.addEventListener("webkitpresentationmodechanged", () => {
-        if (subtitlePip === session && !session.opening && !inPip(video)) closeSubtitlePip();
+        if (subtitlePip === session && !session.opening && video.classList.contains("floating") && !inPip(video)) closeSubtitlePip();
       });
       if(movie){
         video.classList.add("movie");
@@ -835,6 +849,10 @@ async function toggleSubtitlePip() {
     const video = session.video;
     if(session.movie && video.paused) video.play().catch(()=>{});
     const safari = checkSafariPipVideo(video) === "当前字幕视频支持";
+    const standard = !!document.pictureInPictureEnabled && typeof video.requestPictureInPicture==="function";
+    const webkit = typeof video.webkitSetPresentationMode==="function";
+    const useSafari = session.nextApi ? session.nextApi==="webkit" : (!standard || (!isStandalone() && safari));
+    session.api=useSafari?"webkit":"standard";
     const opened = new Promise((resolve,reject) => {
       function check() {
         if (inPip(video)) resolve();
@@ -842,7 +860,7 @@ async function toggleSubtitlePip() {
       video.addEventListener("enterpictureinpicture", check, {once:true});
       video.addEventListener("webkitpresentationmodechanged", check);
       timeout = setTimeout(() => inPip(video) ? resolve() : reject(new DOMException("小窗未响应","TimeoutError")), 5000);
-      if (safari || !document.pictureInPictureEnabled || !video.requestPictureInPicture) {
+      if (useSafari && webkit) {
         video.webkitSetPresentationMode("picture-in-picture");
         check();
       } else {
@@ -854,6 +872,7 @@ async function toggleSubtitlePip() {
       if (document.pictureInPictureElement === session.video) await document.exitPictureInPicture();
       return;
     }
+    if(isStandalone()) video.classList.add("floating");
     if(session.movie) syncMovie();
     subtitlePipStatus.textContent = "字幕画中画已开启，可以切换到其他应用。";
   } catch (error) {
@@ -863,6 +882,17 @@ async function toggleSubtitlePip() {
       return;
     }
     pipFailure="失败阶段："+(requestingWindow?"系统开窗":session?.stage||"视频准备")+" · "+error.name+" "+String(error.message||"").slice(0,160);
+    if(requestingWindow && isStandalone() && session?.movie && session.ready) {
+      const v=session.video;
+      const other=session.api==="standard"?"webkit":"standard";
+      const retry= !session.nextApi && (other==="webkit" ? typeof v.webkitSetPresentationMode==="function" : !!document.pictureInPictureEnabled && !!v.requestPictureInPicture);
+      session.nextApi=retry?other:session.api;
+      v.controls=true;
+      v.classList.add("native-controls");
+      pipFailure+=" · "+session.api;
+      subtitlePipStatus.textContent=retry?"系统未开窗。再点一次「字幕画中画」切换接口，或用预览中的系统控件。":"系统未开窗。请尝试预览中的系统控件，或在 Safari 中使用画中画。";
+      return;
+    }
     const movieFailed = pipMode.value!=="stream";
     closeSubtitlePip();
     subtitlePipStatus.textContent = error.name === "TimeoutError" ? "小窗启动超时。请在 Safari 普通标签页重试，或继续使用页内字幕。" : requestingWindow
@@ -1768,6 +1798,15 @@ element("strip-toggle").onclick=()=>{
   updateStrip();
 };
 let pipFailure="";
+const pipSize=element("pip-size");
+pipSize.value=readPref("pip-size")||"26";
+pipSize.onchange=()=>{
+  writePref("pip-size",pipSize.value);
+  if(subtitlePip?.movie){
+    closeSubtitlePip();
+    subtitlePipStatus.textContent="字号已保存，请重新打开字幕画中画。";
+  }else if(subtitlePip){ subtitlePip.text=null;renderSubtitlePip(); }
+};
 const pipMode = element("pip-mode");
 const canEncodePip = !!(window.VideoEncoder && window.VideoFrame && window.Mp4Muxer);
 const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints>1);

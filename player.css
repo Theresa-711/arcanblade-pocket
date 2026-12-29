@@ -394,3 +394,9 @@ main:has(#offline:not([hidden]) #offline-management-bar:not([hidden])) { padding
 #caption-strip { background:#fff; color:#111; text-align:center; border-radius:13px; margin:8px 0 0; padding:8px 12px; line-height:1.32; font-weight:700; font-size:clamp(16px,var(--strip-size,18px),24px); overflow-wrap:anywhere; max-height:20dvh; overflow:auto; box-shadow:0 3px 12px #0003 }
 #strip-toggle[aria-pressed="true"] { background:#25463e; border-color:var(--accent) }
 .subtitle-heading h2 {flex-shrink:0}
+
+#pip-size{background:#223137;color:#ccf4e7;border-radius:8px;font-size:16px;padding:8px}
+#pip-preview video{display:block;width:100%;height:auto;aspect-ratio:640/96;object-fit:contain;border-radius:10px;background:white;margin:4px 0}
+#pip-preview video.native-controls{height:105px;background:#111}
+#pip-preview video.floating{position:fixed;width:160px;height:24px;bottom:0;opacity:.01;pointer-events:none}
+#caption-strip{font-size:15px;padding:6px 10px;line-height:1.25}
