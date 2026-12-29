@@ -374,3 +374,13 @@ main:has(#offline:not([hidden]) #offline-management-bar:not([hidden])) { padding
 .subtitle-cue .cue-text { font-size:var(--cue-size,18px) }
 .pip-source { position:fixed; left:0; bottom:0; width:2px; height:2px; opacity:.01; pointer-events:none }
 @media(max-height:570px){#player {overflow-y:auto; grid-template-rows:auto minmax(210px,1fr) auto}}
+#edit-cover { padding:0; border:none; flex:none; overflow:hidden; border-radius:12px }
+#cover,.site-brand img { display:block; object-fit:cover; border-radius:10px }
+#art-dialog { width:min(88vw,340px); max-height:90dvh; background:#18252c; color:#fff; border:1px solid #40535e; border-radius:20px; padding:18px; text-align:center }
+#art-dialog::backdrop { background:#000a }
+#art-dialog h2 { font-size:18px; margin:0 0 12px }
+#art-dialog p { font-size:14px; color:#bbcdd1; margin:10px 0 }
+#art-preview { width:100%; height:min(32dvh,280px); object-fit:contain; border-radius:12px }
+#art-dialog .file-picker,#art-dialog button { display:flex; width:100%; justify-content:center; align-items:center; margin-top:8px }
+#art-dialog .file-picker { background:#96e5ce; color:#10251f }
+#work-cover { margin-bottom:12px }

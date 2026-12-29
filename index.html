@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#151a1d">
   <title>Arcanblade 随身离线库</title>
-  <link rel="icon" href="mark.png">
+  <link rel="icon" href="portrait.jpg">
   <link rel="stylesheet" href="player.css">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="portrait.jpg">
   <script src="offline-zip.js" defer></script>
 <script src="offline-store.js" defer></script>
 <script src="offline-transfer-receiver.js" defer></script>
@@ -20,7 +20,7 @@
   <header class="site-header">
     <button id="tracks-button" type="button" hidden>返回</button>
     <span class="site-brand">
-      <img src="mark.png" alt="" width="32" height="32">
+      <img src="portrait.jpg" alt="" width="32" height="32">
       <strong>Arcanblade</strong>
     </span>
     <a id="install-app" href="https://leiding555.github.io/Arcanblade-offline/" target="_blank" rel="noopener noreferrer" hidden>离线库</a>
@@ -119,6 +119,7 @@
       <p id="offline-usage"></p>
       <p id="offline-management-status" role="status" hidden></p>
       <div id="offline-works"></div>
+      <button id="work-cover" type="button" hidden>更换作品封面</button>
       <nav id="offline-breadcrumb" class="work-breadcrumb" aria-label="作品目录" hidden></nav>
       <ul id="offline-tracks"></ul>
       <div id="offline-management-bar" role="group" aria-label="管理离线作品" hidden>
@@ -128,7 +129,7 @@
     </section>
     <section id="player" hidden>
       <div class="now-playing">
-        <img id="cover" src="mark.png" alt="" width="56" height="56">
+        <button id="edit-cover" type="button" aria-label="更换作品封面"><img id="cover" src="portrait.jpg" alt="" width="56" height="56"></button>
         <div class="track-info">
           <p id="playing-work"></p>
           <h1 id="playing-track"></h1>
@@ -170,5 +171,14 @@
       </footer>
     </section>
   </main>
+<dialog id="art-dialog" aria-labelledby="art-title">
+  <h2 id="art-title">作品封面</h2>
+  <img id="art-preview" alt="当前封面">
+  <p>仅在本机保存，其他人看不到。</p>
+  <label class="file-picker" for="art-file">从相册或文件选择<input id="art-file" type="file" accept="image/*"></label>
+  <button id="art-reset" type="button">恢复原封面</button>
+  <button id="art-close" type="button">关闭</button>
+  <p role="status" id="art-msg"></p>
+</dialog>
 </body>
 </html>

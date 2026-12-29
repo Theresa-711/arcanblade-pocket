@@ -68,7 +68,17 @@ const localImport = (() => {
     if(!workName) throw Error("未填写作品名，已取消");
     const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([workName,...songs.map(s=>s.name)])));
     const workId=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
-    const cover=await (await caches.match(new URL("icon-192.png",location.href).href) || await fetch("icon-192.png")).blob();
+    let cover = null;
+    const rank = f => {
+      const name = norm(base(f.name));
+      return /^(cover|封面|表紙)$/.test(name) ? 0 : /^(front|folder|jacket|cover|封面)/.test(name) ? 1 : 2;
+    };
+    const images = items.filter(f=>/\.(jpe?g|png|webp|gif|avif)$/i.test(f.name) && f.size <= 16777216)
+      .sort((a,b)=>rank(a)-rank(b) || a.name.length-b.name.length);
+    for(const img of images.slice(0,5)) {
+      try { cover = await prepareArtwork(await img.read(signal)); break; }
+      catch { signal.throwIfAborted(); }
+    }
     let matched=0;
     const tracks=songs.map((s,i)=>{
       let candidates=subs.filter(t=>key(t)===key(s));
@@ -78,7 +88,7 @@ const localImport = (() => {
       return {id:String(i+1),name:base(s.name),order:i,directory:dir(s.name).slice(0,-1)||".",entry:s,
         mime:offlineZip.audioTypes[ext(s.name)],subtitles:subtitle};
     });
-    return {workId,workName,workFolderName:workName,cover,coverCrc:0,tracks,matched,readSubtitles:f=>subtitles(f,signal)};
+    return {workId,workName,workFolderName:workName,cover,zipCover:!!cover,coverCrc:0,tracks,matched,readSubtitles:f=>subtitles(f,signal)};
   }
   return {group,inspect};
 })();

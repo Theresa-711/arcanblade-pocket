@@ -78,6 +78,26 @@ const offlineStore = (() => {
     await index("readwrite", store => store.delete(record.id));
   }
 
+  // Use a distinct key namespace so existing version 2 databases need no migration.
+  async function artwork(id, value) {
+    const db = await openDatabase();
+    return new Promise((resolve,reject)=>{
+      const tx = db.transaction("audio",value === undefined ? "readonly" : "readwrite");
+      const store = tx.objectStore("audio"), key = "art:" + id;
+      const req = value === undefined ? store.get(key) : value === null ? store.delete(key) : store.put(value,key);
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+  async function withArt(records) {
+    const ids = [...new Set(records.map(r=>r.workId))];
+    const covers = new Map(await Promise.all(ids.map(async id=>[id,await artwork(id)])));
+    for(const r of records) {
+      r.originalCover = r.coverCrc === 0 && !r.zipCover ? null : r.cover;
+      r.cover = covers.get(r.workId) || r.originalCover;
+    }
+    return records;
+  }
   async function removeWorks(records) {
     return navigator.locks.request(name, async () => {
       for (const record of records) {
@@ -87,7 +107,11 @@ const offlineStore = (() => {
           // Continue with other tracks. The index retains failed entries for retry.
         }
       }
-      return index("readonly", store => store.getAll());
+      const left = await index("readonly", store => store.getAll());
+      for(const id of new Set(records.map(r=>r.workId))) {
+        if(!left.some(r=>r.workId===id)) await artwork(id,null);
+      }
+      return withArt(left);
     });
   }
 
@@ -166,7 +190,7 @@ const offlineStore = (() => {
   }
 
   return {
-    available, getFile, removeWorks,
+    available, getFile, removeWorks, artwork,
     remove: record => navigator.locks.request(name, () => remove(record)),
     async importPackage(pack, signal, progress) {
       return navigator.locks.request(name, { signal }, async () => {
@@ -176,13 +200,13 @@ const offlineStore = (() => {
           const outcome = await save({ id: `${pack.workId}/${track.id}`, workId: pack.workId, workName: pack.workName,
             workFolderName: pack.workFolderName, trackName: track.name, directory: track.directory, order: track.order,
             size: track.entry.size, crc: track.entry.crc,
-            subtitles, cover: pack.cover, coverCrc: pack.coverCrc },
+            subtitles, cover: pack.cover, zipCover: !!pack.zipCover, coverCrc: pack.coverCrc },
           { local: !!track.entry.read, blob: track.entry.blob ?? await track.entry.read(signal), expectedCrc: track.entry.crc, mime: track.mime }, signal);
           progress(outcome);
         }
       });
     },
-    list: () => index("readonly", store => store.getAll()),
+    list: async () => withArt(await index("readonly", store => store.getAll())),
     async prepare() {
       const current = await navigator.serviceWorker.getRegistration(scope);
       if (current?.scope !== scope.href || !current.active) {

@@ -253,7 +253,7 @@ async function showWorks(initial = false) {
       image.src = `/api/works/${item.id}/cover`;
       image.alt = "";
       image.loading = "lazy";
-      image.addEventListener("error", () => { image.src = "/mark.png"; }, { once: true });
+      image.addEventListener("error", () => { image.src = "/portrait.jpg"; }, { once: true });
       card.append(image, document.createTextNode(item.name));
       card.addEventListener("click", () => navigate({ page: "work", item, directory: "" }));
       grid.append(card);
@@ -1073,7 +1073,7 @@ function renderOfflineHome(entries) {
     const folderName = records.find(record => record.workFolderName)?.workFolderName;
     setWorkSearchFields(card, records[0].workName, folderName);
     const image = document.createElement("img");
-    const url = records[0].cover ? URL.createObjectURL(records[0].cover) : "mark.png";
+    const url = records[0].cover ? URL.createObjectURL(records[0].cover) : "portrait.jpg";
     if (records[0].cover) offlineCoverUrls.push(url);
     image.src = url;
     image.alt = "";
@@ -1162,6 +1162,7 @@ function hideInstallGuide() {
 
 async function showOffline(entry) {
   const { workId } = entry;
+  element("work-cover").hidden = !workId;
   const generation = ++viewGeneration;
   stopTrack();
   work = null;
@@ -1265,7 +1266,7 @@ async function playOffline(index) {
   element("playing-work").textContent = record.workName;
   element("playing-track").textContent = record.trackName;
   if (record.cover) coverObjectUrl = URL.createObjectURL(record.cover);
-  element("cover").src = coverObjectUrl || "mark.png";
+  element("cover").src = coverObjectUrl || "portrait.jpg";
   view("player");
   try {
     const file = await offlineStore.getFile(record);
@@ -1436,7 +1437,7 @@ subtitleCues.addEventListener("click", event => {
   followCue(index);
 });
 element("cover").addEventListener("error", event => {
-  if (!event.target.src.endsWith("/mark.png")) event.target.src = "mark.png";
+  if (!event.target.src.endsWith("/portrait.jpg")) event.target.src = "portrait.jpg";
 });
 audio.addEventListener("playing", () => {
   autoplayBlocked = false;
@@ -1613,5 +1614,70 @@ sleep.addEventListener("change", () => {
     checkSleep();
   }
 });
+
+async function prepareArtwork(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    const ratio = Math.min(1,960/Math.max(image.naturalWidth,image.naturalHeight));
+    canvas.width = Math.max(1,Math.round(image.naturalWidth*ratio));
+    canvas.height = Math.max(1,Math.round(image.naturalHeight*ratio));
+    canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+    return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error()),"image/jpeg",0.9));
+  } finally { URL.revokeObjectURL(url); }
+}
+const artDialog = element("art-dialog");
+let previewUrl = "", artRecord;
+function showArt(record) {
+  if(previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = record.cover ? URL.createObjectURL(record.cover) : "";
+  element("art-preview").src = previewUrl || "portrait.jpg";
+}
+function editArt() {
+  if(!workTracks?.length) return;
+  artRecord = workTracks[0];
+  showArt(artRecord);
+  element("art-msg").textContent = "";
+  artDialog.showModal();
+}
+element("work-cover").onclick = element("edit-cover").onclick = editArt;
+element("art-close").onclick = () => artDialog.close();
+artDialog.onclose = () => {
+  if(previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = "";
+  artRecord = null;
+};
+async function saveArt(file) {
+  const target = artRecord;
+  const msg = element("art-msg");
+  const controls = artDialog.querySelectorAll("button,input");
+  controls.forEach(c=>c.disabled=true);
+  msg.textContent = "正在保存…";
+  try {
+    const blob = file ? await prepareArtwork(file) : null;
+    await offlineStore.artwork(target.workId,blob);
+    target.cover = blob || target.originalCover;
+    for(const r of workTracks || []) if(r.workId===target.workId) r.cover = target.cover;
+    if(playingOffline && workTracks?.[0]?.workId===target.workId) {
+      if(coverObjectUrl) URL.revokeObjectURL(coverObjectUrl);
+      coverObjectUrl = target.cover ? URL.createObjectURL(target.cover) : "";
+      element("cover").src = coverObjectUrl || "portrait.jpg";
+    }
+    if(artRecord===target) {
+      showArt(target);
+      msg.textContent = file ? "封面已保存" : "已恢复原封面";
+    }
+  } catch { msg.textContent = "保存失败，请检查存储空间或改用 JPG、PNG。"; }
+  finally { controls.forEach(c=>c.disabled=false); }
+}
+element("art-reset").onclick = () => saveArt(null);
+element("art-file").onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if(file) void saveArt(file);
+};
 
 void startPlayer();
