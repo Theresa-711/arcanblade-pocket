@@ -43,7 +43,7 @@ const localImport = (() => {
     if(loose.length) packs.unshift({name:"本地文件",loose});
     return packs.length?packs:files;
   }
-  async function inspect(file,signal){
+  async function inspect(file,signal,known){
     let items;
     if(file.items) items=file.items;
     else if(file.loose) items=file.loose.map(f=>({name:f.name,size:f.size,read:()=>f}));
@@ -59,6 +59,8 @@ const localImport = (() => {
     if(!workName) throw Error("未填写作品名，已取消");
     const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([workName,...songs.map(s=>s.name)])));
     const workId=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
+    // The existing work ID includes the name and ordered relative audio paths.
+    if(known && songs.every((_,i)=>known.has(workId+"/"+(i+1)))) return {alreadySaved:songs.length};
     let cover = null;
     const rank = f => {
       const name = norm(base(f.name));

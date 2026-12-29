@@ -1221,10 +1221,12 @@ async function importPackages(files, transferSignal, batch) {
   navigator.storage?.persist?.().catch(() => {});
   const counts = { added: 0, updated: 0, skipped: 0 };
   const errors = [];
-  let matched=0; const summary = () => `匹配字幕 ${matched} 条。新增 ${counts.added} 条，更新 ${counts.updated} 条，跳过 ${counts.skipped} 条。`;
+  let known, completed=0, ignored=0;
+  let matched=0; const summary = () => batch ? "导入 "+completed+" 部，跳过已有 "+ignored+" 部。新增 "+counts.added+" 条音轨。" : `匹配字幕 ${matched} 条。新增 ${counts.added} 条，更新 ${counts.updated} 条，跳过 ${counts.skipped} 条。`;
   try {
     if(batch){
       status.textContent = "正在扫描目录…";
+      known = await offlineStore.trackKeys();
       files = await localImport.folders(files,batch==="folder-zip",signal);
       if(!files.length) throw Error("未找到可导入的作品。");
     }
@@ -1232,14 +1234,19 @@ async function importPackages(files, transferSignal, batch) {
       signal.throwIfAborted();
       status.textContent = `正在检查第 ${index + 1}/${files.length} 部作品…`;
       try {
-        const pack = await localImport.inspect(file,signal); matched += pack.matched || 0;
+        const pack = await localImport.inspect(file,signal,known);
+        if(pack.alreadySaved){ ignored++; continue; }
+        const before = counts.added;
+        matched += pack.matched || 0;
         signal.throwIfAborted();
         let processed = 0;
         status.textContent = `正在导入「${pack.workName}」 0/${pack.tracks.length} 条…`;
         await offlineStore.importPackage(pack, signal, outcome => {
           counts[outcome]++;
           status.textContent = `正在导入「${pack.workName}」 ${++processed}/${pack.tracks.length} 条…`;
-        });
+        }, !!batch);
+        if(counts.added>before) completed++;
+        else ignored++;
       } catch (error) {
         if (signal.aborted || error.name === "QuotaExceededError") throw error;
         errors.push(`${file.name}：${error instanceof SyntaxError ? "包内数据无效。" : error.message}`);

@@ -202,10 +202,15 @@ const offlineStore = (() => {
   return {
     available, getFile, removeWorks, artwork,
     remove: record => exclusive({}, () => remove(record)),
-    async importPackage(pack, signal, progress) {
+    trackKeys: async () => new Set(await index("readonly",store=>store.getAllKeys())),
+    async importPackage(pack, signal, progress, onlyNew = false) {
       return exclusive({ signal }, async () => {
         for (const track of pack.tracks) {
           signal.throwIfAborted();
+          if (onlyNew && await index("readonly",store=>store.getKey(pack.workId+"/"+track.id))) {
+            progress("skipped");
+            continue;
+          }
           const subtitles = await pack.readSubtitles(track.subtitles);
           const outcome = await save({ id: `${pack.workId}/${track.id}`, workId: pack.workId, workName: pack.workName,
             workFolderName: pack.workFolderName, trackName: track.name, directory: track.directory, order: track.order,

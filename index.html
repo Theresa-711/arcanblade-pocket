@@ -106,7 +106,7 @@
         <label id="pick-folder" class="file-picker">导入文件夹<input id="folder-files" type="file" webkitdirectory multiple></label>
         <label class="file-picker">导入总目录 ZIP<input id="folder-zip" type="file" accept=".zip,application/zip"></label>
       </div>
-      <details id="instructions" open><summary>如何导入</summary>选择总文件夹，每个一级子文件夹生成一部同名作品，子目录会保留。总目录里的散装音轨归入总目录同名作品。<br>iOS 18.4 起可进入总文件夹点「打开」。也可以在「文件」中长按总文件夹压缩，再选「导入总目录 ZIP」。<br>单部作品请用「导入文件」，一起多选音频和同名字幕，或选择普通 ZIP。<br>支持 MP3、M4A、WAV、FLAC 和 SRT、VTT、LRC。<br>例如 01.mp3 可配 01.srt 或 01.mp3.srt。<br>文件仅保存在此浏览器，请保留原件。</details>
+      <details id="instructions" open><summary>如何导入</summary>再次导入同一总目录会跳过已有作品。按作品名称和音频相对路径识别。<br>选择总文件夹，每个一级子文件夹生成一部同名作品，子目录会保留。总目录里的散装音轨归入总目录同名作品。<br>iOS 18.4 起可进入总文件夹点「打开」。也可以在「文件」中长按总文件夹压缩，再选「导入总目录 ZIP」。<br>单部作品请用「导入文件」，一起多选音频和同名字幕，或选择普通 ZIP。<br>支持 MP3、M4A、WAV、FLAC 和 SRT、VTT、LRC。<br>例如 01.mp3 可配 01.srt 或 01.mp3.srt。<br>文件仅保存在此浏览器，请保留原件。</details>
       <div class="work-search" id="offline-search-box" hidden>
         <div class="work-search-controls">
           <input id="offline-search" type="search" aria-label="搜索作品" placeholder="搜索作品" autocomplete="off" spellcheck="false" aria-controls="offline-works">
