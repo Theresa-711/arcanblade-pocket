@@ -2,8 +2,8 @@
 
 const scope = new URL(self.registration.scope);
 const prefix = scope.pathname === "/" ? "arcanblade-shell-" : `arcanblade-shell:${scope.pathname}:`;
-const CACHE = prefix + "pocket-7";
-const SHELL = ["./","local.js","zip.min.js", "player.css", "player.js", "portrait.jpg",
+const CACHE = prefix + "pocket-8";
+const SHELL = ["./","local.js","zip.min.js", "player.css", "player.js","mp4-muxer.js", "portrait.jpg",
   "offline-store.js", "offline-download.js", "offline-zip.js", "offline-transfer-receiver.js"].map(path => new URL(path, scope).href);
 
 const extras = ["manifest.webmanifest","apple-touch-icon-v4.png","icon-192.png?v=4","icon-512.png?v=4"].map(path=>new URL(path,scope).href);

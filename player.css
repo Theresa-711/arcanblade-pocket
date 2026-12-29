@@ -387,3 +387,6 @@ main:has(#offline:not([hidden]) #offline-management-bar:not([hidden])) { padding
 
 #batch-pickers {display:flex; flex-wrap:wrap; gap:8px; margin:12px 0}
 #batch-pickers label {flex:1 1 auto;justify-content:center;font-size:15px;padding:8px}
+
+#pip-mode{background:#223137;color:#ccf4e7;font-size:16px;border-radius:8px;padding:8px;max-width:100%}
+.pip-source.movie{width:160px;height:90px;opacity:.02}
