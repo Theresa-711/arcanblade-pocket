@@ -229,6 +229,7 @@ const offlineStore = (() => {
     async cachePage() {
       if (!navigator.serviceWorker) throw new DOMException("无页面缓存","NotSupportedError");
       const current = await navigator.serviceWorker.getRegistration(scope);
+      if (current?.active && current.scope===scope.href) current.update().catch(()=>{});
       if (current?.scope !== scope.href || !current.active) {
         const registration = await navigator.serviceWorker.register(new URL("offline.js", scope));
         if (!registration.active) await new Promise((resolve, reject) => {

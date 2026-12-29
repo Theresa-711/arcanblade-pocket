@@ -14,6 +14,7 @@
 <script src="offline-transfer-receiver.js" defer></script>
 <script src="zip.min.js" defer></script>
 <script src="local.js" defer></script>
+  <script src="hme.js" defer></script>
   <script src="mp4-muxer.js" defer></script>
   <script src="player.js" defer></script>
 </head>
@@ -153,8 +154,8 @@
         <div class="subtitle-pip-feedback">
           <p id="subtitle-pip-status" role="status"></p>
           <details id="subtitle-pip-diagnostics">
-            <summary>画中画模式与检测详情</summary>
-            <select id="pip-mode" aria-label="画中画模式"><option value="stream">实时画布</option><option value="file">兼容模式 · 本地 MP4</option></select>
+            <summary>画中画模式与检测详情 · v10</summary>
+            <select id="pip-mode" aria-label="画中画模式"><option value="stream">实时画布</option><option value="file">兼容模式 · 本地 MP4</option><option value="software">软件模式 · 本地 MP4</option></select>
             <p id="subtitle-pip-report"></p>
           </details>
         </div>

@@ -667,7 +667,7 @@ function updateSubtitlePipButton() {
   const videoApi = window.HTMLVideoElement?.prototype;
   const canRequest = typeof videoApi?.requestPictureInPicture === "function";
   const canCapture = typeof window.HTMLCanvasElement?.prototype.captureStream === "function";
-  const supported = (pipMode.value==="file" ? canEncodePip : canCapture) && ((enabled && canRequest) || typeof videoApi?.webkitSetPresentationMode === "function");
+  const supported = (pipMode.value==="software" ? canSoftPip : pipMode.value==="file" ? canEncodePip : canCapture) && ((enabled && canRequest) || typeof videoApi?.webkitSetPresentationMode === "function");
   const active = !!subtitlePip && inPip(subtitlePip.video);
   subtitlePipButton.setAttribute("aria-pressed", String(active));
   subtitlePipButton.disabled = !cueRows.length || !!audio.error || !supported || !!subtitlePip?.opening;
@@ -679,7 +679,7 @@ function updateSubtitlePipButton() {
   const switchState = enabled === true ? "已启用" : enabled === false ? "未启用" : "未提供";
   subtitlePipReport.textContent = [
     ...(pipFailure?[pipFailure]:[]),
-    `字幕源：${pipMode.value==="file"?"本地 MP4":"实时画布"}，视频编码：${canEncodePip?"可用":"不可用"}`,
+    `字幕源：${pipMode.value==="software"?"软件编码 MP4":pipMode.value==="file"?"本地 MP4":"实时画布"}，视频编码：${canEncodePip?"可用":"不可用"}`,
     `打开方式：${entry}`,
     `网页画中画开关：${switchState}`,
     `标准画中画接口：${canRequest ? "已提供" : "未提供"}`,
@@ -778,7 +778,7 @@ async function toggleSubtitlePip() {
       const video = document.createElement("video");
       video.muted = true;
       video.playsInline = true;
-      const movie = pipMode.value==="file";
+      const movie = pipMode.value!=="stream";
       const stream = movie ? null : canvas.captureStream(10);
       session = subtitlePip = { video, context, stream, movie, opening: true };
       video.addEventListener("leavepictureinpicture", () => {
@@ -863,7 +863,7 @@ async function toggleSubtitlePip() {
       return;
     }
     pipFailure="失败阶段："+(requestingWindow?"系统开窗":session?.stage||"视频准备")+" · "+error.name+" "+String(error.message||"").slice(0,160);
-    const movieFailed = pipMode.value==="file";
+    const movieFailed = pipMode.value!=="stream";
     closeSubtitlePip();
     subtitlePipStatus.textContent = error.name === "TimeoutError" ? "小窗启动超时。请在 Safari 普通标签页重试，或继续使用页内字幕。" : requestingWindow
       ? `无法打开字幕画中画（${error.name}）。`
@@ -1771,15 +1771,50 @@ let pipFailure="";
 const pipMode = element("pip-mode");
 const canEncodePip = !!(window.VideoEncoder && window.VideoFrame && window.Mp4Muxer);
 const appleTouch = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints>1);
+const canSoftPip=!!(window.HME && window.WebAssembly);
+pipMode.options[2].disabled=!canSoftPip;
 pipMode.options[1].disabled = !canEncodePip;
-pipMode.value = canEncodePip && (appleTouch || isStandalone()) ? "file" : "stream";
+pipMode.value = (appleTouch || isStandalone()) ? (canSoftPip?"software":canEncodePip?"file":"stream") : "stream";
 pipMode.onchange = () => {
   closeSubtitlePip();
   subtitlePipStatus.textContent = "";
   updateSubtitlePipButton();
 };
 
+async function softwareMovie(session) {
+  session.stage="软件编码初始化";
+  const encoder=await HME.createH264MP4Encoder();
+  const canvas=session.context.canvas, events=cueEvents, rows=cueRows;
+  const end=Math.round((Number.isFinite(audio.duration)?audio.duration:(events.at(-1)?.time||0)+1)*1000);
+  const active=new Set();
+  try {
+    encoder.width=canvas.width; encoder.height=canvas.height;
+    encoder.frameRate=10; encoder.speed=8;
+    encoder.initialize();
+    session.stage="生成软件字幕帧";
+    let i=0,count=0;
+    for(let t=0;t<end;){
+      if(subtitlePip!==session || session.cancelled) throw new DOMException("取消","AbortError");
+      while(i<events.length && Math.round(events[i].time*1000)<=t){
+        const e=events[i++];
+        if(e.starts)active.add(e.index);else active.delete(e.index);
+      }
+      const next=Math.min(end,t+3000,i<events.length?Math.round(events[i].time*1000):end);
+      const cue=latestActiveCue(active);
+      drawCaption(session.context,cue<0?"♪":rows[cue].text);
+      encoder.addFrameRgba(session.context.getImageData(0,0,canvas.width,canvas.height).data,{duration:(next-t)/1000});
+      t=next;
+      if(++count%12===0){
+        subtitlePipStatus.textContent="正在本机生成字幕视频 "+Math.floor(t/end*100)+"%";
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+    }
+    session.stage="软件封装 MP4";
+    return new Blob([encoder.finalize()],{type:"video/mp4"});
+  } finally { encoder.delete(); }
+}
 async function makeCaptionMovie(session) {
+  if(pipMode.value==="software") return softwareMovie(session);
   try { return await encodeMovie(session,false); }
   catch(error) {
     if(subtitlePip!==session || session.cancelled || error.name==="AbortError")throw error;

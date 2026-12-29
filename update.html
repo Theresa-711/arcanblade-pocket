@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>更新 Arcanblade</title>
+<style>body{background:#151a1d;color:white;font:17px/1.7 system-ui;padding:12vh 7vw}a{color:#97dfca}</style>
+<h2>Arcanblade</h2><p id="info">正在更新播放器，保留本机作品…</p><a href="./">返回播放器</a>
+<script>
+(async()=>{
+const reg=await navigator.serviceWorker.register("./offline.js",{updateViaCache:"none"});
+await reg.update();
+for(let i=0;i<100;i++){
+  if(reg.waiting) reg.waiting.postMessage("activate-v10");
+  if(reg.active?.state==="activated" && !reg.installing && !reg.waiting && navigator.serviceWorker.controller){
+    const page=await (await fetch("./")).text();
+    if(page.includes('value="software"')){location.replace("./");return}
+  }
+  await new Promise(r=>setTimeout(r,450));
+}
+throw Error();
+})().catch(()=>document.getElementById("info").textContent="更新尚未完成，请保持联网，稍后刷新此页。");
+</script></html>
