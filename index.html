@@ -145,6 +145,7 @@
         <div class="subtitle-heading">
           <h2 id="subtitle-heading">字幕</h2>
           <div class="subtitle-actions">
+            <button id="strip-toggle" type="button" aria-pressed="false">底部字幕</button>
             <button id="subtitle-pip" type="button" aria-pressed="false" aria-describedby="subtitle-pip-status" disabled>字幕画中画</button>
             <button id="resume-subtitles" type="button" hidden>回到当前字幕</button>
           </div>
@@ -175,6 +176,7 @@
           <button id="playback-mode" type="button" aria-label="顺序播放，切换为单曲循环">顺序播放</button>
           <button id="next" type="button">下一首</button>
         </div>
+        <div id="caption-strip" hidden></div>
       </footer>
     </section>
   </main>

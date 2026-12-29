@@ -390,3 +390,7 @@ main:has(#offline:not([hidden]) #offline-management-bar:not([hidden])) { padding
 
 #pip-mode{background:#223137;color:#ccf4e7;font-size:16px;border-radius:8px;padding:8px;max-width:100%}
 .pip-source.movie{width:160px;height:90px;opacity:.02}
+
+#caption-strip { background:#fff; color:#111; text-align:center; border-radius:13px; margin:8px 0 0; padding:8px 12px; line-height:1.32; font-weight:700; font-size:clamp(16px,var(--strip-size,18px),24px); overflow-wrap:anywhere; max-height:20dvh; overflow:auto; box-shadow:0 3px 12px #0003 }
+#strip-toggle[aria-pressed="true"] { background:#25463e; border-color:var(--accent) }
+.subtitle-heading h2 {flex-shrink:0}
