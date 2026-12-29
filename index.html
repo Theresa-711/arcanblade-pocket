@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN" data-offline-only="true">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#151a1d">
+  <title>Arcanblade 随身离线库</title>
+  <link rel="icon" href="mark.png">
+  <link rel="stylesheet" href="player.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <script src="offline-zip.js" defer></script>
+<script src="offline-store.js" defer></script>
+<script src="offline-transfer-receiver.js" defer></script>
+<script src="zip.min.js" defer></script>
+<script src="local.js" defer></script>
+  <script src="player.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <button id="tracks-button" type="button" hidden>返回</button>
+    <span class="site-brand">
+      <img src="mark.png" alt="" width="32" height="32">
+      <strong>Arcanblade</strong>
+    </span>
+    <a id="install-app" href="https://leiding555.github.io/Arcanblade-offline/" target="_blank" rel="noopener noreferrer" hidden>离线库</a>
+  </header>
+  <main>
+    <p id="connection" role="status"></p>
+    <div id="package-transfer" hidden>
+      <p id="package-transfer-status" role="status"></p>
+      <button id="cancel-package-transfer" type="button" hidden>取消导出</button>
+    </div>
+    <section id="pairing" hidden>
+      <h1>连接电脑</h1>
+      <form id="pair-form">
+        <label for="code">电脑端显示的六位配对码</label>
+        <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+        <button type="submit">连接</button>
+      </form>
+    </section>
+    <section id="library" hidden>
+      <div class="heading">
+        <h1>作品库</h1>
+        <div class="library-actions">
+          <button id="batch-open" type="button" disabled>导出到离线库</button>
+          <button id="refresh">刷新</button>
+        </div>
+      </div>
+      <div class="work-search">
+        <div class="work-search-controls">
+          <input id="library-search" type="search" aria-label="搜索作品" placeholder="搜索作品" autocomplete="off" spellcheck="false" aria-controls="works">
+          <button id="library-search-clear" type="button" aria-label="清空搜索" disabled>清空</button>
+        </div>
+        <p id="library-search-empty" role="status" hidden>未找到匹配的作品。</p>
+      </div>
+      <div id="works"></div>
+    </section>
+    <section id="export" hidden>
+      <h1>导出到离线库</h1>
+      <div class="work-search">
+        <div class="work-search-controls">
+          <input id="export-search" type="search" aria-label="搜索作品" placeholder="搜索作品" autocomplete="off" spellcheck="false" aria-controls="export-works">
+          <button id="export-search-clear" type="button" aria-label="清空搜索" disabled>清空</button>
+        </div>
+        <p id="export-search-empty" role="status" hidden>未找到匹配的作品。</p>
+      </div>
+      <div id="export-works"></div>
+      <div class="export-actions">
+        <span id="export-size" aria-live="polite"></span>
+        <button id="package-export" type="button" disabled>开始导出</button>
+      </div>
+    </section>
+    <section id="work" hidden>
+      <div class="heading"><h1 id="work-name"></h1><button id="package-open" type="button" hidden>下载离线包</button></div>
+      <form id="package-form" method="post" hidden>
+        <div class="heading">
+          <label><input id="package-all" type="checkbox"> 全选</label>
+          <span id="package-size" aria-live="polite"></span>
+        </div>
+        <div id="package-tracks"></div>
+        <input id="package-selection" type="hidden" name="tracks">
+        <div class="package-actions">
+          <button id="package-submit" type="submit">下载压缩包</button>
+          <button id="package-close" type="button">取消</button>
+        </div>
+      </form>
+      <p id="package-help" hidden>下载完成后，从离线库的「导入离线包」选择下载的文件。</p>
+      <a id="hosted-library" href="https://leiding555.github.io/Arcanblade-offline/" target="_blank" rel="noopener noreferrer" hidden>打开离线库</a>
+      <nav id="work-breadcrumb" class="work-breadcrumb" aria-label="作品目录" hidden></nav>
+      <ul id="tracks"></ul>
+    </section>
+    <section id="offline" hidden>
+      <div class="heading">
+        <h1 id="offline-heading">离线库</h1>
+        <div class="offline-actions">
+          <label id="import-packs" class="file-picker" for="pack-files" hidden>
+            导入文件
+            <input id="pack-files" type="file" multiple>
+          </label>
+          <button id="cancel-import" type="button" hidden>取消导入</button>
+          <button id="offline-manage" type="button" aria-controls="offline-works offline-management-bar" aria-expanded="false" hidden>管理</button>
+        </div>
+      </div>
+      <details id="instructions" open><summary>如何导入</summary>一起多选音频和同名字幕，或选择普通 ZIP。<br>支持 MP3、M4A、WAV、FLAC 和 SRT、VTT、LRC。<br>例如 01.mp3 可配 01.srt 或 01.mp3.srt。<br>文件仅保存在此浏览器，请保留原件。</details>
+      <div class="work-search" id="offline-search-box" hidden>
+        <div class="work-search-controls">
+          <input id="offline-search" type="search" aria-label="搜索作品" placeholder="搜索作品" autocomplete="off" spellcheck="false" aria-controls="offline-works">
+          <button id="offline-search-clear" type="button" aria-label="清空搜索" disabled>清空</button>
+        </div>
+        <p id="offline-search-empty" role="status" hidden>未找到匹配的作品。</p>
+      </div>
+      <section id="install-help" aria-labelledby="install-heading" hidden>
+        <h2 id="install-heading">添加离线库到桌面</h2>
+        <p id="install-steps"></p>
+        <button id="install-offline" type="button" hidden>添加到桌面</button>
+      </section>
+      <p id="import-status" role="status"></p>
+      <p id="offline-usage"></p>
+      <p id="offline-management-status" role="status" hidden></p>
+      <div id="offline-works"></div>
+      <nav id="offline-breadcrumb" class="work-breadcrumb" aria-label="作品目录" hidden></nav>
+      <ul id="offline-tracks"></ul>
+      <div id="offline-management-bar" role="group" aria-label="管理离线作品" hidden>
+        <button id="offline-select-all" type="button" aria-controls="offline-works">全选</button>
+        <button id="offline-delete-selected" type="button" disabled>删除所选（0 部）</button>
+      </div>
+    </section>
+    <section id="player" hidden>
+      <div class="now-playing">
+        <img id="cover" src="mark.png" alt="" width="56" height="56">
+        <div class="track-info">
+          <p id="playing-work"></p>
+          <h1 id="playing-track"></h1>
+        </div>
+      </div>
+      <section id="subtitles" aria-labelledby="subtitle-heading" hidden>
+        <div class="subtitle-heading">
+          <h2 id="subtitle-heading">字幕</h2>
+          <div class="subtitle-actions">
+            <button id="subtitle-pip" type="button" aria-pressed="false" aria-describedby="subtitle-pip-status" disabled>字幕画中画</button>
+            <button id="resume-subtitles" type="button" hidden>回到当前字幕</button>
+          </div>
+        </div>
+        <div class="subtitle-pip-feedback">
+          <p id="subtitle-pip-status" role="status"></p>
+          <details id="subtitle-pip-diagnostics">
+            <summary>画中画检测详情</summary>
+            <p id="subtitle-pip-report"></p>
+          </details>
+        </div>
+        <div id="subtitle-scroll" tabindex="0" role="region" aria-labelledby="subtitle-heading">
+          <ol id="subtitle-cues"></ol>
+        </div>
+      </section>
+      <footer class="player-controls">
+        <p id="playback-status" role="status"></p>
+        <audio id="audio" controls preload="metadata"></audio>
+        <div class="track-controls">
+          <button id="previous" type="button">上一首</button>
+          <button id="playback-mode" type="button" aria-label="顺序播放，切换为单曲循环">顺序播放</button>
+          <button id="next" type="button">下一首</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>
