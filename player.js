@@ -186,6 +186,9 @@ function message(error) {
 }
 
 function stopTrack() {
+  savePosition();
+  progressKey = "";
+  element("restart").hidden = true;
   ++trackGeneration;
   closeSubtitlePip();
   subtitleRequest?.abort();
@@ -663,8 +666,8 @@ function updateSubtitlePipButton() {
   const videoApi = window.HTMLVideoElement?.prototype;
   const canRequest = typeof videoApi?.requestPictureInPicture === "function";
   const canCapture = typeof window.HTMLCanvasElement?.prototype.captureStream === "function";
-  const supported = enabled === true && canRequest && canCapture;
-  const active = !!subtitlePip && document.pictureInPictureElement === subtitlePip.video;
+  const supported = canCapture && ((enabled && canRequest) || typeof videoApi?.webkitSetPresentationMode === "function");
+  const active = !!subtitlePip && inPip(subtitlePip.video);
   subtitlePipButton.setAttribute("aria-pressed", String(active));
   subtitlePipButton.disabled = !cueRows.length || !!audio.error || !supported || !!subtitlePip?.opening;
   if (!cueRows.length) return;
@@ -694,7 +697,12 @@ function closeSubtitlePip() {
   if (document.pictureInPictureElement === session.video) {
     void document.exitPictureInPicture().catch(() => {});
   }
+  if (session.video.webkitPresentationMode === "picture-in-picture") {
+    try { session.video.webkitSetPresentationMode("inline"); } catch {}
+  }
+  clearInterval(session.refresh);
   session.video.pause();
+  session.video.remove();
   session.video.srcObject = null;
   for (const track of session.stream.getTracks()) track.stop();
   subtitlePipStatus.textContent = "";
@@ -714,7 +722,8 @@ function renderSubtitlePip() {
   context.fillRect(0, 0, width, height);
   if (!text) return;
 
-  context.font = "44px sans-serif";
+  const size = Math.min(56, Math.round(Number(fontSize.value)*2.5));
+  context.font = size + "px sans-serif";
   const maxWidth = width - 64;
   const lines = [];
   for (const paragraph of text.split(/\r?\n/)) {
@@ -737,13 +746,13 @@ function renderSubtitlePip() {
   context.textAlign = "center";
   context.textBaseline = "middle";
   lines.forEach((line, index) => {
-    context.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * 54, maxWidth);
+    context.fillText(line, width / 2, height / 2 + (index - (lines.length - 1) / 2) * (size + 10), maxWidth);
   });
 }
 
 async function toggleSubtitlePip() {
   if (subtitlePipButton.disabled) return;
-  if (subtitlePip && document.pictureInPictureElement === subtitlePip.video) {
+  if (subtitlePip && inPip(subtitlePip.video)) {
     closeSubtitlePip();
     return;
   }
@@ -765,12 +774,23 @@ async function toggleSubtitlePip() {
       const video = document.createElement("video");
       video.muted = true;
       video.playsInline = true;
-      const stream = canvas.captureStream();
+      const stream = canvas.captureStream(10);
       session = subtitlePip = { video, context, stream, opening: true };
       video.addEventListener("leavepictureinpicture", () => {
         if (subtitlePip === session) closeSubtitlePip();
       }, { once: true });
+      video.className = "pip-source";
+      video.setAttribute("aria-hidden","true");
+      document.body.append(video);
+      video.addEventListener("webkitpresentationmodechanged", () => {
+        if (subtitlePip === session && !session.opening && !inPip(video)) closeSubtitlePip();
+      });
       video.srcObject = stream;
+      session.refresh = setInterval(() => {
+        if (subtitlePip !== session) return;
+        session.text = null;
+        renderSubtitlePip();
+      }, 500);
       renderSubtitlePip();
       await Promise.race([video.play(), new Promise((_, reject) => {
         timeout = setTimeout(() => reject(new DOMException("字幕画面启动超时", "TimeoutError")), 5000);
@@ -785,7 +805,24 @@ async function toggleSubtitlePip() {
     // On a retry, request PiP directly in the click handler with the prepared video.
     session.opening = true;
     requestingWindow = true;
-    await session.video.requestPictureInPicture();
+    clearTimeout(timeout);
+    const video = session.video;
+    const safari = checkSafariPipVideo(video) === "当前字幕视频支持";
+    const opened = new Promise((resolve,reject) => {
+      function check() {
+        if (inPip(video)) resolve();
+      }
+      video.addEventListener("enterpictureinpicture", check, {once:true});
+      video.addEventListener("webkitpresentationmodechanged", check);
+      timeout = setTimeout(() => inPip(video) ? resolve() : reject(new DOMException("小窗未响应","TimeoutError")), 5000);
+      if (safari || !document.pictureInPictureEnabled || !video.requestPictureInPicture) {
+        video.webkitSetPresentationMode("picture-in-picture");
+        check();
+      } else {
+        video.requestPictureInPicture().then(check,reject);
+      }
+    });
+    await opened;
     if (subtitlePip !== session) {
       if (document.pictureInPictureElement === session.video) await document.exitPictureInPicture();
       return;
@@ -798,7 +835,7 @@ async function toggleSubtitlePip() {
       return;
     }
     closeSubtitlePip();
-    subtitlePipStatus.textContent = requestingWindow
+    subtitlePipStatus.textContent = error.name === "TimeoutError" ? "小窗启动超时。请在 Safari 普通标签页重试，或继续使用页内字幕。" : requestingWindow
       ? `无法打开字幕画中画（${error.name}）。`
       : `字幕画面启动失败（${error.name}）。`;
   } finally {
@@ -911,6 +948,7 @@ function tick() {
 }
 
 function startAudio(generation) {
+  applySpeed();
   audio.play().catch(error => {
     if (generation !== trackGeneration || error.name !== "NotAllowedError") return;
     autoplayBlocked = true;
@@ -1234,6 +1272,7 @@ async function playOffline(index) {
     if (generation !== trackGeneration) return;
     // File.slice preserves the disk-backed data while supplying its original MIME type.
     audioObjectUrl = URL.createObjectURL(file.slice(0, file.size, record.mime));
+    progressKey = "position/" + record.id;
     audio.src = audioObjectUrl;
     installSubtitles(record.subtitles.entries);
     setSubtitleStatus(subtitleMessage(record.subtitles.state));
@@ -1413,6 +1452,7 @@ for (const event of ["timeupdate", "seeking", "seeked", "pause"]) {
 }
 audio.addEventListener("ended", () => {
   syncSubtitles();
+  if (checkSleep()) return; if (sleep.value === "end") { cancelSleep(true); return; }
   if (audio.ended && !audio.loop && activeView === "player" && !goingBack) changeTrack(trackIndex + 1);
 });
 audio.addEventListener("error", async () => {
@@ -1481,4 +1521,97 @@ async function startPlayer() {
   if (code) void pairWithCode(code);
   else showPairing(new Error("扫码链接无效，请重新扫码或输入六位配对码。"));
 }
+function inPip(video) {
+  return document.pictureInPictureElement === video || video.webkitPresentationMode === "picture-in-picture";
+}
+const speed = element("speed"), fontSize = element("font-size"), sleep = element("sleep");
+const restart = element("restart");
+const prefPrefix = "arcanblade:" + new URL("./",location.href).pathname;
+function readPref(key) {
+  try { return localStorage.getItem(prefPrefix + key); } catch { return null; }
+}
+function writePref(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(prefPrefix + key);
+    else localStorage.setItem(prefPrefix + key, String(value));
+  } catch { playbackStatus.textContent = "无法保存播放设置，请检查浏览器存储空间。"; }
+}
+function applySpeed() {
+  audio.defaultPlaybackRate = Number(speed.value);
+  audio.playbackRate = Number(speed.value);
+}
+function applySize() {
+  subtitles.style.setProperty("--cue-size", fontSize.value + "px");
+  if (subtitlePip) { subtitlePip.text = null; renderSubtitlePip(); }
+  const active = latestActiveCue(activeCues); if (active >= 0) followCue(active);
+}
+for (const [control, fallback, apply] of [[speed,"1",applySpeed],[fontSize,"18",applySize]]) {
+  control.value = readPref(control.id) || fallback;
+  if (!control.value) control.value = fallback;
+  control.addEventListener("change", () => { writePref(control.id,control.value); apply(); });
+  apply();
+}
+
+let progressKey = "", lastSave = 0;
+function savePosition() {
+  if (!progressKey || !audio.readyState || audio.seeking) return;
+  lastSave = Date.now();
+  writePref(progressKey, audio.ended || audio.currentTime === 0 ? null : audio.currentTime);
+}
+audio.addEventListener("loadedmetadata", () => {
+  applySpeed();
+  const at = Number(readPref(progressKey));
+  if (progressKey && at >= 1 && at < audio.duration && audio.currentTime < 1) {
+    audio.currentTime = at;
+    restart.textContent = "已续播 " + cueTimestamp(at*1000) + " · 从头播放";
+    restart.hidden = false;
+  }
+});
+restart.onclick = () => {
+  audio.currentTime = 0;
+  restart.hidden = true;
+  if (progressKey) writePref(progressKey,null);
+};
+for (const type of ["pause","seeked","ended"]) audio.addEventListener(type,savePosition);
+window.addEventListener("pagehide",savePosition);
+document.addEventListener("visibilitychange", () => { savePosition(); checkSleep(); });
+audio.addEventListener("timeupdate", () => {
+  if (Date.now()-lastSave >= 2000) savePosition();
+  checkSleep();
+});
+
+let deadline = 0, sleepInterval = 0, restoreLoop = false;
+function cancelSleep(expired=false) {
+  clearInterval(sleepInterval);
+  deadline = 0;
+  sleep.value = "0";
+  playbackMode.disabled = false;
+  if (restoreLoop) audio.loop = true;
+  restoreLoop = false;
+  element("sleep-left").textContent = expired ? "定时已结束" : "";
+  if (expired) audio.pause();
+}
+function checkSleep() {
+  if (!deadline) return false;
+  const left = Math.ceil((deadline-Date.now())/1000);
+  if (left <= 0) { cancelSleep(true); return true; }
+  element("sleep-left").textContent = "剩余 " + cueTimestamp(left*1000);
+  return false;
+}
+sleep.addEventListener("change", () => {
+  const choice = sleep.value;
+  cancelSleep();
+  sleep.value = choice;
+  if (choice === "end") {
+    restoreLoop = audio.loop;
+    audio.loop = false;
+    playbackMode.disabled = true;
+    element("sleep-left").textContent = "本首播完后暂停";
+  } else if (+choice) {
+    deadline = Date.now() + Number(choice)*60000;
+    sleepInterval = setInterval(checkSleep,1000);
+    checkSleep();
+  }
+});
+
 void startPlayer();
