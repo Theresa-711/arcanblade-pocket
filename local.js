@@ -45,26 +45,17 @@ const localImport = (() => {
   }
   async function inspect(file,signal){
     let items;
-    if(file.loose) items=file.loose.map(f=>({name:f.name,size:f.size,read:()=>f}));
+    if(file.items) items=file.items;
+    else if(file.loose) items=file.loose.map(f=>({name:f.name,size:f.size,read:()=>f}));
     else {
       if(ext(file.name)!=="zip") throw Error("请选择音频和字幕，或 ZIP 文件");
-      const reader=new zip.ZipReader(new zip.BlobReader(file));
-      const list=await reader.getEntries({signal});
-      if(list.some(e=>e.filename==="manifest.json") && list.some(e=>/^audio-\d+\./.test(e.filename))) return offlineZip.inspect(file);
-      if(list.length>10000) throw Error("压缩包文件太多，请分批导入");
-      items=list.filter(e=>!e.directory&&!/(^|\/)(__MACOSX|\.)/.test(e.filename)).map(e=>({
-        name:e.filename,size:e.uncompressedSize,crc:e.signature,
-        async read(signal){
-          if(e.encrypted) throw Error("请先解密 ZIP");
-          if(e.uncompressedSize>536870912) throw Error("单条音频超过 512 MB，请解压后直接导入");
-          return e.getData(new zip.BlobWriter(),{signal,checkSignature:true});
-        }
-      }));
+      items=await zipItems(file,signal);
+      if(!items) return offlineZip.inspect(file);
     }
     const songs=items.filter(audio).sort((a,b)=>a.name.localeCompare(b.name,"zh",{numeric:true}));
     const subs=items.filter(sub);
     if(!songs.length) throw Error("请同时选择音频和字幕，或选择含音频的 ZIP");
-    const workName=file.loose?(songs.length===1?base(songs[0].name):prompt("本次导入的作品名称",base(songs[0].name))?.trim()):base(file.name);
+    const workName=file.items?file.name:file.loose?(songs.length===1?base(songs[0].name):prompt("本次导入的作品名称",base(songs[0].name))?.trim()):base(file.name);
     if(!workName) throw Error("未填写作品名，已取消");
     const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([workName,...songs.map(s=>s.name)])));
     const workId=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
@@ -90,5 +81,53 @@ const localImport = (() => {
     });
     return {workId,workName,workFolderName:workName,cover,zipCover:!!cover,coverCrc:0,tracks,matched,readSubtitles:f=>subtitles(f,signal)};
   }
-  return {group,inspect};
+  async function zipItems(file,signal){
+      const reader=new zip.ZipReader(new zip.BlobReader(file));
+      const list=await reader.getEntries({signal});
+      if(list.some(e=>e.filename==="manifest.json") && list.some(e=>/^audio-\d+\./.test(e.filename))) return null;
+      if(list.length>10000) throw Error("压缩包文件太多，请分批导入");
+      return list.filter(e=>!e.directory&&!/(^|\/)(__MACOSX|\.)/.test(e.filename)).map(e=>({
+        name:e.filename,size:e.uncompressedSize,crc:e.signature,
+        async read(signal){
+          if(e.encrypted) throw Error("请先解密 ZIP");
+          if(e.uncompressedSize>536870912) throw Error("单条音频超过 512 MB，请解压后直接导入");
+          return e.getData(new zip.BlobWriter(),{signal,checkSignature:true});
+        }
+      }));
+
+  }
+  async function folders(files,archive,signal){
+    let root, items;
+    if(archive){
+      root=base(files[0].name);
+      items=await zipItems(files[0],signal);
+      if(!items) return files;
+    }else{
+      items=files.map(f=>({name:f.webkitRelativePath,size:f.size,read:()=>f}));
+      if(!items.some(f=>f.name?.includes("/"))) throw Error("未取得目录路径，请改用「导入总目录 ZIP」。");
+    }
+    signal.throwIfAborted();
+    items=items.map(f=>({...f,name:(f.name||"").replaceAll("\\","/").replace(/^(?:\.\/)+/,"")}))
+      .filter(f=>!f.name.split("/").some(p=>!p||p.startsWith(".")||p==="__MACOSX"));
+    const paths=items.filter(audio).map(f=>f.name);
+    if(!paths.length) throw Error("目录中没有可用音频，请选择包含 MP3、M4A、WAV 或 FLAC 的文件夹。");
+    const first=paths[0].split("/")[0];
+    if(!archive || paths.every(path=>path.startsWith(first+"/")) && items.every(f=>f.name.startsWith(first+"/")||!sub(f)&&!f.name.includes("/"))){
+      root=first;
+      items=items.filter(f=>f.name.startsWith(first+"/")).map(f=>({...f,name:f.name.slice(first.length+1)}));
+    }
+    const groups=new Map();
+    for(const item of items){
+      const i=item.name.indexOf("/");
+      const folder=i<0?"":item.name.slice(0,i);
+      if(!groups.has(folder)) groups.set(folder,[]);
+      groups.get(folder).push({...item,name:item.name.slice(i+1)});
+    }
+    const result=[];
+    for(const [folder,entries] of groups){
+      if(entries.some(audio)) result.push({name:folder||root,items:entries});
+    }
+    return result.sort((a,b)=>a.name.localeCompare(b.name,"zh",{numeric:true}));
+  }
+  return {group,inspect,folders};
 })();

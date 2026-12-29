@@ -384,3 +384,6 @@ main:has(#offline:not([hidden]) #offline-management-bar:not([hidden])) { padding
 #art-dialog .file-picker,#art-dialog button { display:flex; width:100%; justify-content:center; align-items:center; margin-top:8px }
 #art-dialog .file-picker { background:#96e5ce; color:#10251f }
 #work-cover { margin-bottom:12px }
+
+#batch-pickers {display:flex; flex-wrap:wrap; gap:8px; margin:12px 0}
+#batch-pickers label {flex:1 1 auto;justify-content:center;font-size:15px;padding:8px}

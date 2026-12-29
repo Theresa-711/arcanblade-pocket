@@ -1010,6 +1010,8 @@ function fileSize(bytes) {
 function updateImportControls() {
   const busy = !!importing || receivingPackage;
   element("import-packs").hidden = !offlineReady || busy || selectedOfflineWorks !== null;
+  element("batch-pickers").hidden = element("import-packs").hidden || !!route?.workId;
+  element("pick-folder").hidden = !("webkitdirectory" in element("folder-files"));
   element("cancel-import").hidden = !busy;
 }
 
@@ -1207,7 +1209,7 @@ async function showOffline(entry) {
   }
 }
 
-async function importPackages(files, transferSignal) {
+async function importPackages(files, transferSignal, batch) {
   if (!files.length || importing || (receivingPackage && !transferSignal)) return false;
   const status = element("import-status");
   importing = new AbortController();
@@ -1221,9 +1223,14 @@ async function importPackages(files, transferSignal) {
   const errors = [];
   let matched=0; const summary = () => `匹配字幕 ${matched} 条。新增 ${counts.added} 条，更新 ${counts.updated} 条，跳过 ${counts.skipped} 条。`;
   try {
+    if(batch){
+      status.textContent = "正在扫描目录…";
+      files = await localImport.folders(files,batch==="folder-zip",signal);
+      if(!files.length) throw Error("未找到可导入的作品。");
+    }
     for (const [index, file] of files.entries()) {
       signal.throwIfAborted();
-      status.textContent = `正在检查第 ${index + 1}/${files.length} 个离线包…`;
+      status.textContent = `正在检查第 ${index + 1}/${files.length} 部作品…`;
       try {
         const pack = await localImport.inspect(file,signal); matched += pack.matched || 0;
         signal.throwIfAborted();
@@ -1238,11 +1245,11 @@ async function importPackages(files, transferSignal) {
         errors.push(`${file.name}：${error instanceof SyntaxError ? "包内数据无效。" : error.message}`);
       }
     }
-    status.textContent = errors.length ? `${summary()} ${errors.length} 个包未完成。${errors[0]}`
-      : `导入完成。${summary()}${transferSignal ? "" : " 请保留原文件。"}`;
+    status.textContent = errors.length ? `${summary()} ${errors.length} 部作品未完成。${errors[0]}`
+      : `导入完成，共 ${files.length} 部作品。${summary()}${transferSignal ? "" : " 请保留原文件。"}`;
     return errors.length === 0;
   } catch (error) {
-    status.textContent = `${signal.aborted ? "已取消导入。" : "手机存储空间不足。"}${summary()} 已完成的音轨仍可播放。`;
+    status.textContent = `${signal.aborted ? "已取消导入。" : error.name==="QuotaExceededError" ? "手机存储空间不足。" : error.message}${summary()} 已完成的音轨仍可播放。`;
     return false;
   } finally {
     transferSignal?.removeEventListener("abort", abort);
@@ -1381,6 +1388,13 @@ installOffline.addEventListener("click", async () => {
     // The manual steps stay visible if the browser cannot open its prompt.
   }
 });
+for (const id of ["folder-files","folder-zip"]) {
+  element(id).addEventListener("change",event=>{
+    const files=Array.from(event.target.files);
+    event.target.value="";
+    void importPackages(files,null,id);
+  });
+}
 element("pack-files").addEventListener("change", event => {
   const files = Array.from(event.target.files);
   event.target.value = "";
