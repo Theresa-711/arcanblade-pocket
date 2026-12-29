@@ -4,17 +4,27 @@ const offlineStore = (() => {
   const scope = new URL("./", location.href);
   const name = `arcanblade-import:${scope.pathname}`;
   const storageFolder = encodeURIComponent(name);
-  const available = window.isSecureContext && "serviceWorker" in navigator
-    
-    && typeof navigator.locks?.request === "function"
-    && typeof indexedDB !== "undefined";
-  let database;
+  const available = window.isSecureContext && "indexedDB" in window;
+  let database, queue = Promise.resolve();
+  function exclusive(options, operation) {
+    if (navigator.locks?.request) return navigator.locks.request(name, options, operation);
+    const next = queue.then(() => {
+      options.signal?.throwIfAborted();
+      return operation();
+    });
+    queue = next.catch(() => {});
+    return next;
+  }
 
   function openDatabase() {
     if (!database) database = new Promise((resolve, reject) => {
       const request = indexedDB.open(name, 2);
       request.onupgradeneeded = ()=>{if(!request.result.objectStoreNames.contains("tracks"))request.result.createObjectStore("tracks",{keyPath:"id"});request.result.createObjectStore("audio");}
-      request.onsuccess = () => resolve(request.result);
+      request.onblocked = () => reject(new DOMException("请关闭其他播放器窗口后重试","BlockedError"));
+      request.onsuccess = () => {
+        request.result.onversionchange = () => { request.result.close(); database = null; };
+        resolve(request.result);
+      };
       request.onerror = () => reject(request.error);
     }).catch(error => {
       database = null;
@@ -99,7 +109,7 @@ const offlineStore = (() => {
     return records;
   }
   async function removeWorks(records) {
-    return navigator.locks.request(name, async () => {
+    return exclusive({}, async () => {
       for (const record of records) {
         try {
           await remove(record);
@@ -191,9 +201,9 @@ const offlineStore = (() => {
 
   return {
     available, getFile, removeWorks, artwork,
-    remove: record => navigator.locks.request(name, () => remove(record)),
+    remove: record => exclusive({}, () => remove(record)),
     async importPackage(pack, signal, progress) {
-      return navigator.locks.request(name, { signal }, async () => {
+      return exclusive({ signal }, async () => {
         for (const track of pack.tracks) {
           signal.throwIfAborted();
           const subtitles = await pack.readSubtitles(track.subtitles);
@@ -208,6 +218,11 @@ const offlineStore = (() => {
     },
     list: async () => withArt(await index("readonly", store => store.getAll())),
     async prepare() {
+      await openDatabase();
+      await index("readonly", store => store.count());
+    },
+    async cachePage() {
+      if (!navigator.serviceWorker) throw new DOMException("无页面缓存","NotSupportedError");
       const current = await navigator.serviceWorker.getRegistration(scope);
       if (current?.scope !== scope.href || !current.active) {
         const registration = await navigator.serviceWorker.register(new URL("offline.js", scope));
@@ -217,7 +232,7 @@ const offlineStore = (() => {
             reject(new Error("无法安装离线页面。"));
             return;
           }
-          const timeout = setTimeout(() => finish(new Error("安装离线页面超时。")), 10000);
+          const timeout = setTimeout(() => finish(new Error("安装离线页面超时。")), 45000);
           function finish(error) {
             clearTimeout(timeout);
             worker.removeEventListener("statechange", check);
@@ -230,10 +245,12 @@ const offlineStore = (() => {
           }
           worker.addEventListener("statechange", check);
           check();
+          check();
         });
       }
-      // IndexedDB and OPFS both need to work in the current browser profile.
-      await openDatabase();
+    },
+    async cleanFiles() {
+      if (!navigator.locks?.request || !navigator.storage?.getDirectory) return;
       const root = await directory().catch(()=>null); if(!root)return;
       await navigator.locks.request(name, { ifAvailable: true }, async lock => {
         if (!lock) return;

@@ -1094,7 +1094,7 @@ function renderOfflineHome(entries) {
 function updateOfflineUsage(entries) {
   const used = entries.reduce((sum, record) => sum + record.size + (record.cover?.size ?? 0), 0);
   element("offline-usage").textContent = entries.length
-    ? `已保存 ${entries.length} 条音轨 · ${fileSize(used)}` : "暂无已保存音轨。";
+    ? `已保存 ${entries.length} 条音轨 · ${fileSize(used)}` : isStandalone() ? "主屏幕离线库为空。Safari 中的作品不会自动同步，请在这里导入原文件。" : "暂无已保存音轨。";
 }
 
 async function deleteSelectedOfflineWorks() {
@@ -1216,7 +1216,7 @@ async function importPackages(files, transferSignal) {
   transferSignal?.addEventListener("abort", abort, { once: true });
   if (transferSignal?.aborted) abort();
   updateImportControls();
-  navigator.storage.persist?.().catch(() => {});
+  navigator.storage?.persist?.().catch(() => {});
   const counts = { added: 0, updated: 0, skipped: 0 };
   const errors = [];
   let matched=0; const summary = () => `匹配字幕 ${matched} 条。新增 ${counts.added} 条，更新 ${counts.updated} 条，跳过 ${counts.skipped} 条。`;
@@ -1490,18 +1490,36 @@ async function startPlayer() {
   route = saved?.home === home && saved.key && !location.hash ? saved : setRoute({ page: home }, 0, false);
   if (hosted) {
     showInstallGuide();
-    if (offlineStore.available) {
-      try {
-        await offlineStore.prepare();
-        offlineReady = true;
-      } catch {
-        // The offline view shows the same guidance for unsupported or failed storage.
-      }
+    const notice = element("storage-notice");
+    const showFailure = (message,error) => {
+      element("storage-message").textContent = message + "（" + error.name + "）";
+      notice.hidden = false;
+    };
+    element("storage-retry").onclick = () => location.reload();
+    try {
+      if (!offlineStore.available) throw new DOMException("本机数据库不可用","NotSupportedError");
+      await offlineStore.prepare();
+      offlineReady = true;
+    } catch (error) {
+      showFailure("本机数据库未打开。请关闭其他播放器窗口后重试，保留网站数据。",error);
     }
     await renderRoute(route);
-    if (!offlineReady) connection.textContent = "无法启用离线存储，请使用 Safari 或 Chrome 打开。";
+    if (!offlineReady) return;
+    offlineStore.cleanFiles?.().catch(() => {});
+    async function cachePage() {
+      const retry = element("storage-retry");
+      retry.disabled = true;
+      notice.hidden = true;
+      try {
+        await offlineStore.cachePage();
+      } catch (error) {
+        showFailure("本地音轨可用。页面离线缓存尚未就绪，请联网重试。",error);
+      } finally { retry.disabled = false; }
+    }
+    element("storage-retry").onclick = cachePage;
+    void cachePage();
     transferReceiver = startOfflineTransferReceiver({
-      available: offlineReady,
+      available: !!navigator.locks?.request && !!navigator.storage?.getDirectory,
       setStatus: message => { element("import-status").textContent = message; },
       setReceiving: active => {
         receivingPackage = active;

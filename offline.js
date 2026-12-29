@@ -2,12 +2,16 @@
 
 const scope = new URL(self.registration.scope);
 const prefix = scope.pathname === "/" ? "arcanblade-shell-" : `arcanblade-shell:${scope.pathname}:`;
-const CACHE = prefix + "pocket-4";
-const SHELL = ["./","index.html","local.js","zip.min.js", "player.css", "player.js", "portrait.jpg", "manifest.webmanifest", "apple-touch-icon-v4.png", "icon-192.png?v=4", "icon-512.png?v=4",
+const CACHE = prefix + "pocket-5";
+const SHELL = ["./","local.js","zip.min.js", "player.css", "player.js", "portrait.jpg",
   "offline-store.js", "offline-download.js", "offline-zip.js", "offline-transfer-receiver.js"].map(path => new URL(path, scope).href);
 
+const extras = ["manifest.webmanifest","apple-touch-icon-v4.png","icon-192.png?v=4","icon-512.png?v=4"].map(path=>new URL(path,scope).href);
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(url => new Request(url, {cache:"reload"})))));
+  event.waitUntil(caches.open(CACHE).then(async cache => {
+    await cache.addAll(SHELL.map(url => new Request(url, {cache:"reload"})));
+    await Promise.allSettled(extras.map(url=>cache.add(new Request(url,{signal:AbortSignal.timeout?.(5000)}))));
+  }));
 });
 
 self.addEventListener("activate", event => {
@@ -22,7 +26,7 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (event.request.mode === "navigate" && url.pathname === scope.pathname) url.search = "";
-  if (!SHELL.includes(url.href)) return;
+  if (event.request.mode === "navigate" && [scope.pathname, scope.pathname+"index.html"].includes(url.pathname)) url.href = scope.href;
+  if (!SHELL.includes(url.href) && !extras.includes(url.href)) return;
   event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(url.href)) || fetch(event.request)));
 });
